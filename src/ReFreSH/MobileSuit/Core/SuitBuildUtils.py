@@ -144,11 +144,11 @@ def GetArgsInternal(func: Callable, parameterInfo: SuitMethodParameterInfo,
         #     pass_[i] = dynamicParameter
         #     return pass_
 
-        if i < len(args):
-            pass_[i], step = GetArrayArg(parameters[-1], func, args[i:], context)
-            i += step
+        tail_index = parameterInfo.NonArrayParameterCount
+        if j < len(args):
+            pass_[tail_index], _ = GetArrayArg(parameters[-1], func, args[j:], context)
         else:
-            pass_[i] = []
+            pass_[tail_index] = []
 
         return pass_
     except ValueError:
