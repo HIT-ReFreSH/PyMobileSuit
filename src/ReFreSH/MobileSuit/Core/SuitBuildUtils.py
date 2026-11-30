@@ -104,7 +104,7 @@ def CreateInstance(otype, s: SuitContext) -> Optional[Any]:
     service = s.GetService(otype)
     if service is not None:
         return service
-    constructor = getmembers(otype).FirstOrDefault(lambda x: x[0] == '__init__')[1]
+    constructor = Linq.FirstOrDefault(getmembers(otype), lambda x: x[0] == '__init__')[1]
     args = GetArgs(constructor, [], s)
 
     return otype(*args)
