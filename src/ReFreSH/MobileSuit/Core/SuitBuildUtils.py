@@ -25,7 +25,7 @@ def CreateConverterFactory(T, parserInfo: SuitArgParserInfo or None) -> Callable
         myT = T
         myParserInfo = SuitArgParserInfo('', None) if parserInfo is None else parserInfo
         if hasattr(myParserInfo, "Converter") and myParserInfo.Converter is not None:
-            return myParserInfo
+            return myParserInfo.Converter
         if isinstance(get_origin(myT), type) and issubclass(get_origin(myT), List):
             myT = get_args(myT)[0]
         if isinstance(myT, type) and issubclass(myT, str):
