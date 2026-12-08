@@ -27,13 +27,25 @@ class PromptFormatters:
     """a cross ⨯ char"""
 
     @staticmethod
+    def ContrastColor(background: Color) -> Color:
+        """
+        Choose black or white text for the given background color.
+
+        ``Color.rgb`` returns floats in [0, 1], so the brightness is computed
+        with the relative luminance formula instead of comparing with 0x7F.
+        """
+        r, g, b = background.rgb
+        luminance = 0.299 * r + 0.587 * g + 0.114 * b
+        return Color('Black') if luminance > 0.5 else Color('White')
+
+    @staticmethod
     def BasicPromptFormatter(origin: Iterable[PrintUnit]) -> Iterable[PrintUnit]:
         """A basic prompt formatter for Mobile Suit."""
         l = []
-        orgList = list(origin)
+        # skip empty units first, so that the leading space and the trailing '>'
+        # are always added to the first and last visible units
+        orgList = [unit for unit in origin if len(unit.Text) > 0]
         for i, unit in enumerate(orgList):
-            if (len(unit.Text) == 0):
-                continue
             output = []
             if i == 0:
                 output.append(' ')
@@ -46,15 +58,14 @@ class PromptFormatters:
     @staticmethod
     def PowerLineFormatter(origin: Iterable[PrintUnit]) -> Iterable[PrintUnit]:
         """A PowerLine themed prompt generator"""
-        orgList = list(origin)
+        # skip empty units first, so that every arrow points to the next visible unit
+        orgList = [unit for unit in origin if len(unit.Text) > 0]
         # Power line theme uses inverse Background&Foreground
         backGrounds = [p.Foreground or Color('Black') for p in orgList]
         foreGrounds = [p.Background for p in orgList]
         for i in range(len(orgList)):
-            if foreGrounds[i] is not None:
-                continue
-            bgR, bgG, bgB = backGrounds[i].rgb
-            foreGrounds[i] = Color('White') if bgR <= 0x7F or bgG <= 0x7F or bgB <= 0x7F else Color('Black')
+            if foreGrounds[i] is None:
+                foreGrounds[i] = PromptFormatters.ContrastColor(backGrounds[i])
 
         r = []
         if len(orgList) > 0:
@@ -62,7 +73,6 @@ class PromptFormatters:
         for i in range(len(orgList)):
 
             txt = orgList[i].Text
-            if len(txt) == 0: continue
             if txt.startswith(Lang.Tasks):
                 txt = txt.replace(Lang.Tasks, f"{PromptFormatters.Lightning} ", 1)
             r.append(PrintUnit(f"{txt}", foreGrounds[i], backGrounds[i]))
