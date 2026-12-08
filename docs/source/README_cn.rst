@@ -1,3 +1,8 @@
+.. image:: _static/ReFreSH-logo-integrated.svg
+   :width: 30%
+   :alt: ReFreSH club logo
+   :align: center
+
 
 ReFreSH.(Py)MobileSuit
 ======================

@@ -161,3 +161,5 @@ texinfo_documents = [
      author, 'PyMobileSuit', 'One line description of project.',
      'Miscellaneous'),
 ]
+html_logo = '_static/ReFreSH-logo-integrated.svg'
+html_favicon = '_static/ReFreSH-logo-integrated.svg'
