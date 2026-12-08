@@ -30,9 +30,9 @@ def SuitArgParser(arg_name: str, parser_name: str = '', TTarget=None, TConverter
     Select the parser used for the certain argument
     """
     def decorator(func):
-        if not hasattr(func, DecoratorNames.suit_alias):
-            setattr(func, DecoratorNames.suit_alias, {})
-        getattr(func, DecoratorNames.suit_alias)[arg_name] = SuitArgParserInfo.FromDecorator(
+        if not hasattr(func, DecoratorNames.suit_parser):
+            setattr(func, DecoratorNames.suit_parser, {})
+        getattr(func, DecoratorNames.suit_parser)[arg_name] = SuitArgParserInfo.FromDecorator(
             parser_name, TTarget, TConverter)
         return func
     return decorator
