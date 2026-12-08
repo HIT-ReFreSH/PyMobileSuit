@@ -2,7 +2,7 @@ import io
 import unittest
 from unittest.mock import patch
 
-from ReFreSH.MobileSuit.UI.IOInteractive import IOInteractive, InteractiveStyle, Key, _DecodeSingleChar
+from ReFreSH.MobileSuit.UI.IOInteractive import IOInteractive, InteractiveStyle, Key, ReadKey, _DecodeSingleChar, _IsTerminal
 
 
 def make(keys=None, lines="", interactive=True):
@@ -190,6 +190,75 @@ class TestLineBasedFallback(unittest.TestCase):
     def test_confirm_eof(self):
         ui, _ = make(lines="", interactive=False)
         self.assertIsNone(ui.Confirm("OK?"))
+
+
+class InterruptingInput(io.StringIO):
+    """Input stream that behaves like a user pressing Ctrl+C while a line is being read."""
+
+    def readline(self, *args):
+        raise KeyboardInterrupt
+
+
+class TestLineBasedCancellation(unittest.TestCase):
+    """Regression tests: Ctrl+C in line-based mode must return None instead of crashing."""
+
+    def make(self):
+        return IOInteractive(output=io.StringIO(), input=InterruptingInput(), interactive=False)
+
+    def test_single_selection_ctrl_c_returns_none(self):
+        self.assertIsNone(self.make().SingleSelection(["a", "b"]))
+
+    def test_multi_selection_ctrl_c_returns_none(self):
+        self.assertIsNone(self.make().MultiSelection(["a", "b"]))
+
+    def test_confirm_ctrl_c_returns_none(self):
+        self.assertIsNone(self.make().Confirm("OK?", default_value=True))
+
+
+class TestDefaultKeyReaderUsesInputStream(unittest.TestCase):
+    """Regression tests: without a custom keyReader, keys are read from the given input stream."""
+
+    def make(self, keys):
+        return IOInteractive(output=io.StringIO(), input=io.StringIO(keys), interactive=True)
+
+    def test_single_selection_reads_arrow_keys_from_input(self):
+        self.assertEqual(self.make("\x1b[B\x1b[B\r").SingleSelection(["a", "b", "c"]), "c")
+
+    def test_multi_selection_reads_space_from_input(self):
+        self.assertEqual(self.make(" \x1b[B\x1b[B \r").MultiSelection(["a", "b", "c"]), ["a", "c"])
+
+    def test_confirm_reads_arrow_keys_from_input(self):
+        self.assertFalse(self.make("\x1b[C\r").Confirm("OK?", default_value=True))
+
+    def test_ctrl_c_character_from_input_cancels(self):
+        self.assertIsNone(self.make("\x03").SingleSelection(["a", "b"]))
+
+    def test_end_of_input_cancels_instead_of_looping(self):
+        self.assertIsNone(self.make("\x1b[B").SingleSelection(["a", "b"]))
+        self.assertIsNone(self.make("").MultiSelection(["a", "b"]))
+        self.assertIsNone(self.make("\x1b").Confirm("OK?"))
+
+    def test_unknown_escape_sequence_is_treated_as_esc(self):
+        self.assertIsNone(self.make("\x1b[Z").SingleSelection(["a", "b"]))
+
+    def test_hub_input_is_used_by_default_key_reader(self):
+        class FakeHub:
+            Output = io.StringIO()
+            Input = io.StringIO("\x1b[B\r")
+        ui = IOInteractive(io=FakeHub(), interactive=True)
+        self.assertEqual(ui.SingleSelection(["a", "b"]), "b")
+
+
+class TestStreamHelpers(unittest.TestCase):
+    def test_is_terminal_handles_streams_without_isatty_or_closed(self):
+        self.assertFalse(_IsTerminal(object()))
+        closed = io.StringIO()
+        closed.close()
+        self.assertFalse(_IsTerminal(closed))
+
+    def test_read_key_defaults_to_sys_stdin(self):
+        with patch("sys.stdin", io.StringIO("\r")):
+            self.assertEqual(ReadKey(), Key.ENTER)
 
 
 class TestKeyDecoding(unittest.TestCase):

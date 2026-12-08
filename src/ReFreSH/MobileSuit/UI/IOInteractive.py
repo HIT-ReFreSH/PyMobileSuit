@@ -40,10 +40,9 @@ def _ReadKeyWindows() -> str:  # pragma: no cover - platform specific
     return _DecodeSingleChar(ch)
 
 
-def _ReadKeyPosix() -> str:  # pragma: no cover - platform specific
+def _ReadKeyPosix(fd: int) -> str:  # pragma: no cover - platform specific
     import termios
     import tty
-    fd = sys.stdin.fileno()
     old = termios.tcgetattr(fd)
     try:
         tty.setraw(fd)
@@ -55,11 +54,33 @@ def _ReadKeyPosix() -> str:  # pragma: no cover - platform specific
             if not select.select([fd], [], [], 0.05)[0]:
                 return Key.ESC  # a lone Esc key press
             seq = os.read(fd, 2).decode(errors="ignore")
-            return {"[A": Key.UP, "[B": Key.DOWN, "[D": Key.LEFT, "[C": Key.RIGHT,
-                    "OA": Key.UP, "OB": Key.DOWN, "OD": Key.LEFT, "OC": Key.RIGHT}.get(seq, Key.ESC)
+            return _DecodeEscapeSequence(seq)
         return _DecodeSingleChar(ch)
     finally:
         termios.tcsetattr(fd, termios.TCSADRAIN, old)
+
+
+def _ReadKeyFromStream(stream: TextIO) -> str:
+    """Read one key from a non-terminal stream (e.g. a pipe or ``io.StringIO``).
+
+    Escape sequences such as ``"\\x1b[A"`` are decoded the same way as on a terminal.
+    End of input is treated as a cancellation (``Key.ESC``) so prompts never loop forever.
+    """
+    ch = stream.read(1)
+    if ch == "":
+        return Key.ESC
+    if ch == "\x1b":
+        seq = stream.read(2)
+        return _DecodeEscapeSequence(seq) if seq else Key.ESC
+    return _DecodeSingleChar(ch)
+
+
+_ESCAPE_SEQUENCES = {"[A": Key.UP, "[B": Key.DOWN, "[D": Key.LEFT, "[C": Key.RIGHT,
+                     "OA": Key.UP, "OB": Key.DOWN, "OD": Key.LEFT, "OC": Key.RIGHT}
+
+
+def _DecodeEscapeSequence(seq: str) -> str:
+    return _ESCAPE_SEQUENCES.get(seq, Key.ESC)
 
 
 def _DecodeSingleChar(ch: str) -> str:
@@ -82,9 +103,26 @@ def _DecodeSingleChar(ch: str) -> str:
     return Key.OTHER
 
 
-def ReadKey() -> str:  # pragma: no cover - platform specific
-    """Read ONE key press without waiting for Enter, and return a ``Key`` name."""
-    return _ReadKeyWindows() if os.name == "nt" else _ReadKeyPosix()
+def _IsTerminal(stream: TextIO) -> bool:
+    try:
+        return stream.isatty()
+    except (AttributeError, ValueError):
+        return False
+
+
+def ReadKey(stream: Optional[TextIO] = None) -> str:
+    """Read ONE key press from ``stream`` (default ``sys.stdin``) and return a ``Key`` name.
+
+    * A terminal is read in raw mode, so the key is returned without waiting for Enter
+      (``msvcrt`` on Windows, ``termios`` on macOS/Linux).
+    * Any other stream (pipe, file, ``io.StringIO``) is read character by character.
+    """
+    stream = stream if stream is not None else sys.stdin
+    if not _IsTerminal(stream):
+        return _ReadKeyFromStream(stream)
+    if os.name == "nt":  # pragma: no cover - platform specific
+        return _ReadKeyWindows()  # msvcrt always reads the console of this process
+    return _ReadKeyPosix(stream.fileno())  # pragma: no cover - needs a real terminal
 
 
 class InteractiveStyle:
@@ -126,10 +164,10 @@ class IOInteractive:
                  interactive: Optional[bool] = None, style: Optional[InteractiveStyle] = None):
         self.Output = output or (io.Output if io is not None else sys.stdout)
         self.Input = input or (io.Input if io is not None else sys.stdin)
-        self.ReadKey = keyReader or ReadKey
+        # The default key reader reads from the selected input stream, not always sys.stdin.
+        self.ReadKey = keyReader or (lambda: ReadKey(self.Input))
         if interactive is None:
-            isatty = getattr(self.Input, "isatty", None)
-            interactive = bool(isatty and isatty())
+            interactive = _IsTerminal(self.Input)
         self.Interactive = interactive
         self.Style = style or InteractiveStyle()
 
@@ -170,7 +208,11 @@ class IOInteractive:
 
     def _ReadLine(self, prompt: str) -> Optional[str]:
         self._Write(prompt)
-        line = self.Input.readline()
+        try:
+            line = self.Input.readline()
+        except KeyboardInterrupt:  # Ctrl+C cancels line-based prompts too
+            self._Write("\n")
+            return None
         if line == "":  # EOF
             return None
         return line.rstrip("\r\n")
