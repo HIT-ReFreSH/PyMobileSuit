@@ -5,6 +5,27 @@ from ..SuitParser import SuitParser
 
 T = TypeVar('T')
 
+_TRUE_VALUES = {'true', '1', 'yes', 'y', 'on'}
+_FALSE_VALUES = {'false', '0', 'no', 'n', 'off'}
+
+
+def ParseBool(s: str) -> bool:
+    """
+    Parse a string into a bool.
+
+    ``bool("false")`` evaluates to ``True``, so the built-in constructor can not
+    be used as the parser of ``bool``.
+
+    :param s: the string to parse
+    :return: the parsed bool
+    """
+    value = s.strip().lower()
+    if value in _TRUE_VALUES:
+        return True
+    if value in _FALSE_VALUES:
+        return False
+    raise ValueError(f'"{s}" is not a valid boolean value')
+
 
 class IParsingService(ABC):
     """
@@ -54,7 +75,7 @@ class ParsingService(IParsingService):
         self._parsers: Dict[Type, Dict[str, Callable[[str], object]]] = {}
         self.AddName(int)
         self.AddName(float)
-        self.AddName(bool)
+        self.Add(bool, ParseBool)
         
     def Add(self, _T: Type, converter: Callable[[str], T], name: str = "") -> None:
         self.AddParser(SuitParser.FromConverter(_T, converter, name))
