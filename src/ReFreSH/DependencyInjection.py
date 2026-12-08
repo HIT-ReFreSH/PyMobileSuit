@@ -146,7 +146,7 @@ class ServiceProvider(object):
         instance.__exit__(None, None, None)
 
     def __enter__(self):
-        pass
+        return self
 
     def __exit__(self, exc_type, exc_value, trace):
         for scope in self._SubScopes:
