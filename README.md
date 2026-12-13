@@ -108,6 +108,29 @@ Use `Suit.<QuickStartMethod>(<Your Class>)` to quickly start the application. Th
 
 Normally, you should use `Suit.QuickStart` or `Suit.QuickStart4BitPowerLine`.
 
+### Interactive Components
+
+`IOInteractive` provides arrow-key based prompts for console apps. It works on Windows, macOS and Linux
+without extra dependencies, and falls back to line-based input when the input is not a terminal.
+
+```python
+from ReFreSH.MobileSuit.UI.IOInteractive import IOInteractive
+
+ui = IOInteractive()
+
+fruit = ui.SingleSelection(["Apple", "Banana", "Cherry"], "Pick a fruit:")   # Up/Down + Enter
+toppings = ui.MultiSelection(["Cheese", "Ham", "Olives"], "Pick toppings:")  # Space to toggle
+ok = ui.Confirm("Order now?", default_value=True)                            # Yes/No
+
+IOInteractive.ParseRange("1-3 5 7-9")  # -> [1, 2, 3, 5, 7, 8, 9]
+```
+
+- Ctrl+C or Esc cancels a prompt; the method then returns `None`.
+- `SingleSelection([])` returns `None`; `MultiSelection([])` returns `[]`.
+- Colors and markers can be customized with `InteractiveStyle(pointer=..., checked=..., highlight=...)`.
+
+See `examples/interactive_demo.py` for a runnable demo.
+
 ## Notice
 
 Although MobileSuit is easy to use, its features are very comprehensive, so I haven't had the time to write complete documentation. 
