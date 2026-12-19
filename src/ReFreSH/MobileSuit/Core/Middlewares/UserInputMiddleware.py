@@ -81,10 +81,25 @@ class Operation:
         self.SetQuote = setQuote
 
 
+def UnescapeArgument(raw: str) -> str:
+    """Decode backslash escapes of one argument without touching non-ASCII text."""
+
+    try:
+        # Encoding with 'backslashreplace' first keeps characters outside
+        # latin-1 (CJK, Cyrillic, emoji ...) as \\uXXXX escapes, so
+        # 'unicode_escape' expands only the real escapes and never turns
+        # UTF-8 bytes into mojibake.
+        return raw.encode('latin-1', 'backslashreplace').decode('unicode_escape')
+    except (UnicodeDecodeError, UnicodeEncodeError):
+        # A dangling backslash (e.g. `dir\`) is not a valid escape:
+        # keep the text as the user typed it.
+        return raw
+
+
 def SplitCommandLine(commandLine: str) -> Tuple[List[str], List[str]]:
     """Split a commandline string to args[] array."""
 
-    """
+    r"""
     States:
         S0: WordStart
         S1: IORedirect
@@ -138,7 +153,7 @@ def SplitCommandLine(commandLine: str) -> Tuple[List[str], List[str]]:
 
     def commit(local_buf, local_stk, local_ctl, local_l):
         status = local_stk[-1] if stk else 0
-        unregexed=(''.join(local_buf)).encode('utf8').decode('unicode_escape')
+        unregexed = UnescapeArgument(''.join(local_buf))
         (local_ctl if status == 1 else local_l).append(unregexed)
         return 0, []
 
@@ -187,6 +202,9 @@ def SplitCommandLine(commandLine: str) -> Tuple[List[str], List[str]]:
                 return 3, Operation(addToBuffer=True)
         elif lastStatus == 4:
             return 6, Operation(addToBuffer=True, stackOp=StackOp.Pop)
+        elif lastStatus == 5:
+            # A comment runs to the end of the line: ignore every char in it.
+            return 5, Operation()
 
     for c in commandLine:
         newStatus, operation = transitions(status, c, quote)
@@ -208,10 +226,17 @@ def SplitCommandLine(commandLine: str) -> Tuple[List[str], List[str]]:
             status = stk.pop()
         if operation.SpaceCommit:
             status, buf = commit(buf,  stk, ctl, l)
+            # commit() always returns WordStart, but for `word#comment` the word
+            # is finished *and* the comment has already begun.
+            if newStatus == 5:
+                status = 5
         if operation.SetQuote:
             quote = c
 
-    if status == 2:
-        status, buf = commit(buf,  stk, ctl, l)
+    # Word, QuotedWord and AfterBackslash all keep the text the user typed.
+    # Committing them here prevents the last argument from being dropped by an
+    # unterminated quote (`say "hello`) or a trailing backslash (`cd dir\`).
+    if status in (2, 3, 4) and buf:
+        status, buf = commit(buf, stk, ctl, l)
 
     return l, ctl
